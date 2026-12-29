@@ -1,0 +1,165 @@
+{
+  "name": "01 - RSS to AI Digest & Telegram Auto-Publisher",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 01. RSS to AI Digest\n1. Set your RSS Feed URL in 'Read RSS Feed'.\n2. Add your OpenAI/Gemini API key in 'AI Summarize' header.\n3. Add your Telegram Bot Token & Chat ID in 'Send to Telegram'.\n\nAll credentials are intentionally blank for safe import.",
+        "height": 240,
+        "width": 380
+      },
+      "id": "sticky-RSS",
+      "name": "Setup Guide - RSS",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "n1-trig",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://aifrit20269-glitch.github.io/rss.xml"
+      },
+      "id": "n1-rss",
+      "name": "Read RSS Feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        380,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().slice(0, 3);\nreturn items.map(item => {\n  const rawTitle = item.json.title;\n  const rawDesc = item.json.contentSnippet || item.json.description;\n  const title = typeof rawTitle === 'string' ? rawTitle.trim() : String(rawTitle || 'Update');\n  const desc = typeof rawDesc === 'string' ? rawDesc.slice(0, 400) : '';\n  const link = typeof item.json.link === 'string' ? item.json.link : '';\n  return { json: { title, desc, link } };\n});"
+      },
+      "id": "n1-clean",
+      "name": "Sanitize & Limit Top 3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_OPENAI_OR_GEMINI_COMPAT_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"gpt-4o-mini\", messages: [{ role: \"user\", content: \"Write a punchy 2-sentence summary with 1 clear takeaway for: \" + $json.title + \" - \" + $json.desc }] }) }}"
+      },
+      "id": "n1-ai",
+      "name": "AI Summarize",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        820,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/botYOUR_BOT_TOKEN/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: \"@YOUR_CHANNEL\", parse_mode: \"HTML\", text: \"<b>\" + $(\"Sanitize & Limit Top 3\").item.json.title + \"</b>\\n\\n\" + ($json.choices?.[0]?.message?.content || \"\") + \"\\n\\n\" + $(\"Sanitize & Limit Top 3\").item.json.link }) }}"
+      },
+      "id": "n1-tg",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "Read RSS Feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read RSS Feed": {
+      "main": [
+        [
+          {
+            "node": "Sanitize & Limit Top 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize & Limit Top 3": {
+      "main": [
+        [
+          {
+            "node": "AI Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Summarize": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
